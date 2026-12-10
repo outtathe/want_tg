@@ -142,11 +142,15 @@ function parse() {
 function plural(n){const a=n%10,b=n%100;return a===1&&b!==11?'участник':a>=2&&a<=4&&(b<12||b>14)?'участника':'участников'}
 
 function draw() {
-  const dpr = window.devicePixelRatio || 1, S = cv.clientWidth;
-  if (!S) return;
-  if (cv.width !== Math.round(S * dpr)) { cv.width = cv.height = Math.round(S * dpr); }
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  const bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, S, S);
+  ctx.clearRect(0, 0, W, H);
+  // буфер = реальный размер на экране, круг по меньшей стороне — эллипса не будет никогда
+  const S = Math.min(W, H);
+  ctx.translate((W - S) / 2, (H - S) / 2);
   const c = S / 2, R = c - 10, n = names.length;
   // обод с лампочками
   ctx.beginPath(); ctx.arc(c, c, R, 0, TAU); ctx.fillStyle = '#3b0d2a'; ctx.fill();
@@ -184,7 +188,9 @@ function draw() {
   g.addColorStop(0, '#0000'); g.addColorStop(1, '#0003');
   ctx.beginPath(); ctx.arc(c, c, r, 0, TAU); ctx.fillStyle = g; ctx.fill();
 }
-const ro = new ResizeObserver(draw); ro.observe(cv);
+const stage = document.querySelector('.stage');
+const ro = new ResizeObserver(() => { stage.style.height = stage.clientWidth + 'px'; draw(); });
+ro.observe(stage);
 
 function randInt(n) { // без смещения по модулю
   const lim = Math.floor(0x100000000 / n) * n, buf = new Uint32Array(1);
