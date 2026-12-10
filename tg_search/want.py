@@ -24,8 +24,7 @@ def env(name):
 API_ID = int(env("TG_API_ID"))       # https://my.telegram.org
 API_HASH = env("TG_API_HASH")
 CHANNEL = env("TG_CHANNEL")          # @username или -100... id канала
-DATE_FROM = datetime.fromisoformat(env("DATE_FROM"))  # включительно
-DATE_TO = datetime.fromisoformat(env("DATE_TO"))      # включительно (весь день)
+POST_TIME = datetime.fromisoformat(env("POST_TIME"))  # время поста с розыгрышем, до минуты
 
 OUT = ROOT / "output"
 OUT.mkdir(exist_ok=True)
@@ -42,30 +41,56 @@ WANT_RE = re.compile(r"\bх+о+(?:ч+\w*|т[еи]\w*|тя[тщ]\w*)", re.IGNOREC
 
 # ---------- Telegram ----------
 
-def get_history(app, chat_id, date_from, date_to):
-    """Шаг 1: все сообщения за период -> {msg_id: Message} + статистика."""
-    print(f"[1] Читаю историю чата {chat_id} с {date_from:%Y-%m-%d} по {date_to:%Y-%m-%d}...")
-    messages = {}
-    for msg in app.get_chat_history(chat_id, offset_date=date_to + timedelta(days=1)):
-        if msg.date < date_from:
-            print(f"[1] Дошёл до {msg.date}, это раньше периода — стоп")
+def find_post(app, channel, post_time):
+    """Шаг 0: пост канала за post_time -> его копия в группе обсуждений (chat_id, msg_id).
+    Комментарии — это ответы на эту копию, так их и читаем: не зависит от альбомов."""
+    print(f"[0] Ищу пост в {channel} за {post_time:%Y-%m-%d %H:%M}...")
+    candidates = []
+    for msg in app.get_chat_history(channel, offset_date=post_time + timedelta(minutes=1)):
+        if msg.date < post_time:
             break
-        messages[msg.id] = msg
-        if len(messages) % 500 == 0:
-            print(f"[1] ...загружено {len(messages)}, сейчас на {msg.date}")
+        candidates.append(msg)
+    print(f"[0] Сообщений канала в эту минуту: {len(candidates)} "
+          f"(id: {sorted(m.id for m in candidates)}, альбом: {bool(candidates and candidates[0].media_group_id)})")
 
-    print(f"[1] Всего сообщений: {len(messages)}")
+    threads = {}
+    for msg in candidates:
+        try:
+            disc = app.get_discussion_message(channel, msg.id)
+        except Exception as e:
+            print(f"[0] id={msg.id}: без обсуждения ({type(e).__name__})")
+            continue
+        threads[(disc.chat.id, disc.id)] = msg
+        print(f"[0] id={msg.id} -> в группе {disc.chat.id}, сообщение {disc.id}")
+    if not threads:
+        raise SystemExit("[0] У постов в эту минуту нет комментариев — проверь POST_TIME")
+    if len(threads) > 1:
+        print(f"[0] Внимание: несколько веток {list(threads)}, соберу все")
+    return list(threads)
+
+
+def get_comments(app, threads):
+    """Шаг 1: все комментарии из веток -> {(chat_id, msg_id): Message} + статистика."""
+    messages = {}
+    for chat_id, top_id in threads:
+        print(f"[1] Читаю ветку {top_id} в группе {chat_id}...")
+        for msg in app.get_discussion_replies(chat_id, top_id):
+            messages[(chat_id, msg.id)] = msg
+            if len(messages) % 500 == 0:
+                print(f"[1] ...загружено {len(messages)}, сейчас на {msg.date}")
+
+    print(f"[1] Всего комментариев: {len(messages)}")
     if not messages:
         return messages
 
     dates = [m.date for m in messages.values()]
     with_text = sum(1 for m in messages.values() if m.text or m.caption)
     authors = Counter(m.from_user.id for m in messages.values() if m.from_user)
-    print(f"[1] Период фактически: {min(dates)} — {max(dates)}")
+    print(f"[1] Первый — {min(dates)}, последний — {max(dates)}")
     print(f"[1] С текстом/подписью: {with_text}, без текста: {len(messages) - with_text}")
     print(f"[1] Без from_user (от имени канала/группы): {len(messages) - sum(authors.values())}")
-    print(f"[1] Уникальных авторов: {len(authors)}")
-    print(f"[1] Топ-5 авторов по числу сообщений: {authors.most_common(5)}")
+    print(f"[1] Уникальных комментаторов: {len(authors)}")
+    print(f"[1] Топ-5 по числу комментариев: {authors.most_common(5)}")
     return messages
 
 
@@ -204,12 +229,8 @@ def main():
     from pyrogram import Client
     app = Client("my_account", api_id=API_ID, api_hash=API_HASH, workdir=str(ROOT))
     with app:
-        linked = app.get_chat(CHANNEL).linked_chat
-        if not linked:
-            raise SystemExit("У канала нет группы обсуждений")
-        print(f"[0] Канал {CHANNEL} -> группа обсуждений {linked.title} ({linked.id})")
-
-        messages = get_history(app, linked.id, DATE_FROM, DATE_TO)
+        threads = find_post(app, CHANNEL, POST_TIME)
+        messages = get_comments(app, threads)
         matched = find_want(messages)
         result = build_result(matched)
 
