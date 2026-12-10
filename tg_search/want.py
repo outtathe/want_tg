@@ -42,8 +42,8 @@ WANT_RE = re.compile(r"\bх+о+(?:ч+\w*|т[еи]\w*|тя[тщ]\w*)", re.IGNOREC
 # ---------- Telegram ----------
 
 def find_post(app, channel, post_time):
-    """Шаг 0: пост канала за post_time -> его копия в группе обсуждений (chat_id, msg_id).
-    Комментарии — это ответы на эту копию, так их и читаем: не зависит от альбомов."""
+    """Шаг 0: посты канала за post_time, у которых есть комментарии -> [id поста в канале].
+    В одну минуту может быть несколько постов; у альбома ветка привязана к одному фото."""
     print(f"[0] Ищу пост в {channel} за {post_time:%Y-%m-%d %H:%M}...")
     candidates = []
     for msg in app.get_chat_history(channel, offset_date=post_time + timedelta(minutes=1)):
@@ -53,31 +53,33 @@ def find_post(app, channel, post_time):
     print(f"[0] Сообщений канала в эту минуту: {len(candidates)} "
           f"(id: {sorted(m.id for m in candidates)}, альбом: {bool(candidates and candidates[0].media_group_id)})")
 
-    threads = {}
-    for msg in candidates:
+    threads = {}  # id копии в группе -> id поста в канале (у альбома одна ветка на все фото)
+    for msg in sorted(candidates, key=lambda m: m.id):
         try:
             disc = app.get_discussion_message(channel, msg.id)
         except Exception as e:
             print(f"[0] id={msg.id}: без обсуждения ({type(e).__name__})")
             continue
-        threads[(disc.chat.id, disc.id)] = msg
+        threads.setdefault(disc.id, msg.id)
         print(f"[0] id={msg.id} -> в группе {disc.chat.id}, сообщение {disc.id}")
     if not threads:
         raise SystemExit("[0] У постов в эту минуту нет комментариев — проверь POST_TIME")
-    if len(threads) > 1:
-        print(f"[0] Внимание: несколько веток {list(threads)}, соберу все")
-    return list(threads)
+    posts = list(threads.values())
+    if len(posts) > 1:
+        print(f"[0] В эту минуту несколько постов с комментариями: {posts} — соберу все")
+    return posts
 
 
-def get_comments(app, threads):
-    """Шаг 1: все комментарии из веток -> {(chat_id, msg_id): Message} + статистика."""
+def get_comments(app, channel, posts):
+    """Шаг 1: все комментарии под постами -> {msg_id: Message} + статистика."""
     messages = {}
-    for chat_id, top_id in threads:
-        print(f"[1] Читаю ветку {top_id} в группе {chat_id}...")
-        for msg in app.get_discussion_replies(chat_id, top_id):
-            messages[(chat_id, msg.id)] = msg
+    for post_id in posts:
+        before = len(messages)
+        for msg in app.get_discussion_replies(channel, post_id):  # канал + id поста в канале
+            messages[msg.id] = msg
             if len(messages) % 500 == 0:
                 print(f"[1] ...загружено {len(messages)}, сейчас на {msg.date}")
+        print(f"[1] Пост {post_id}: комментариев {len(messages) - before}")
 
     print(f"[1] Всего комментариев: {len(messages)}")
     if not messages:
@@ -229,8 +231,8 @@ def main():
     from pyrogram import Client
     app = Client("my_account", api_id=API_ID, api_hash=API_HASH, workdir=str(ROOT))
     with app:
-        threads = find_post(app, CHANNEL, POST_TIME)
-        messages = get_comments(app, threads)
+        posts = find_post(app, CHANNEL, POST_TIME)
+        messages = get_comments(app, CHANNEL, posts)
         matched = find_want(messages)
         result = build_result(matched)
 
