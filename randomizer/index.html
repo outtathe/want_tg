@@ -81,7 +81,7 @@ ol{margin:0;padding-left:1.4em}ol li{padding:3px 0;overflow-wrap:anywhere}
       <div class="row"><button class="btn main-btn" id="spin">Крутить</button></div>
     </div>
     <div class="card">
-      <h2>Победители <span><button class="btn" id="copyWins" style="min-height:36px">Копировать</button></span></h2>
+      <h2>Победители <span style="display:flex;gap:6px"><button class="btn" id="copyWins" style="min-height:36px">Копировать</button><button class="btn" id="clearWins" style="min-height:36px">Очистить</button></span></h2>
       <ol id="wins"></ol><p class="empty" id="noWins">Пока никого.</p>
     </div>
   </aside>
@@ -301,6 +301,17 @@ $('close').onclick = closeModal;
 $('again').onclick = () => { closeModal(); spin(); };
 $('copyWin').onclick = e => copy($('winName').textContent, e.target);
 $('copyWins').onclick = e => copy(wins.join('\n'), e.target);
+$('clearWins').onclick = e => {
+  const b = e.target;
+  if (!wins.length) return;
+  if (b.dataset.sure !== '1') {  // confirm() в песочнице не работает — подтверждение вторым нажатием
+    b.dataset.sure = '1'; b.textContent = 'Точно?';
+    setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Очистить'; }, 2500);
+    return;
+  }
+  wins = []; store.set('wheel-wins', '[]'); renderWins();
+  b.dataset.sure = ''; b.textContent = 'Очистить';
+};
 $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeModal();
