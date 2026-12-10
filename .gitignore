@@ -1,0 +1,25 @@
+# секреты
+.env
+*.session
+*.session-journal
+
+# результаты парсинга — там ники и имена реальных людей
+output/
+
+# старые версии скрипта с ключами внутри
+_old/
+/want.py
+/mocl.py
+/__init__,py
+/*.csv
+/nicks.txt
+/want_stats.png
+
+# окружение
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+.vscode/

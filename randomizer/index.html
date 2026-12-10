@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Колесо розыгрыша</title>
+<meta name="claude:search" content="Колесо фортуны для розыгрышей: вставляешь список ников по одному на строку, жмёшь «Крутить», колесо крутится и останавливается на победителе. Ярмарочное колесо с яркими секторами, щелчками указателя и историей победителей. Похоже на онлайн-рандомайзер или wheel of names.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: весёлая ярмарка, но без шума — колесо главное
+   IDEA: ярмарочное колесо фортуны с лампочками по ободу
+   PICTURE: само колесо, крупно, с указателем-флажком
+   COLOUR+TYPE: вишнёвая ночь, малина, жёлтый акцент; Unbounded + Rubik
+   LAYOUT: колесо слева, список и кнопка справа; на телефоне столбиком */
+:root{color-scheme:light dark;--bg:light-dark(#fff0f4,#22061a);--panel:light-dark(#ffffff,#33102a);--ink:light-dark(#2b0820,#fff3f7);--mute:light-dark(#7a4a66,#cfa3bd);--acc:#ffd23f;--hot:#ff2e7e;--line:light-dark(#f2c6d6,#4d1d3e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:Unbounded,Rubik,sans-serif}
+button,textarea{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{padding:clamp(20px,3vw,36px) max(5vw,16px) 0;max-width:1240px;margin:auto}
+.top h1{margin:0;font-size:clamp(26px,4vw,40px);line-height:1.05;font-weight:800}
+.top p{margin:6px 0 0;color:var(--mute)}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);padding:20px max(5vw,16px) 40px;max-width:1240px;margin:auto;align-items:start}
+.stage{position:relative;aspect-ratio:1;width:100%;max-width:640px;margin:auto}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.flag{position:absolute;left:50%;top:-6px;width:44px;height:58px;margin-left:-22px;z-index:2;transform-origin:50% 12px;filter:drop-shadow(0 4px 4px #0006);transition:transform .08s}
+.flag.tick{transform:rotate(-18deg)}
+.hub{position:absolute;left:50%;top:50%;width:19%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#fff7c2,var(--acc) 45%,#d99a00);box-shadow:0 6px 18px #0005,inset 0 -4px 0 #0002;color:#3b0d2a;font:800 clamp(12px,2.2vw,18px) Unbounded,sans-serif;cursor:pointer;z-index:2}
+.hub:disabled{cursor:default;filter:saturate(.6)}
+.hub:focus-visible,.btn:focus-visible,textarea:focus-visible{outline:3px solid var(--hot);outline-offset:3px}
+</style>
+<header class="top">
+  <h1>Колесо розыгрыша</h1>
+  <p>Вставь ники — по одному на строку — и крути. Победитель выбирается криптостойким <code>crypto.getRandomValues</code> до начала вращения.</p>
+</header>
+<main class="main">
+  <section class="stage" aria-label="Колесо">
+    <svg class="flag" viewBox="0 0 44 58" aria-hidden="true"><circle cx="22" cy="12" r="10" fill="#fff"/><path d="M8 16 L36 16 L22 56 Z" fill="#ff2e7e" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="22" cy="12" r="5" fill="#ffd23f"/></svg>
+    <canvas id="wheel"></canvas>
+    <button class="hub" id="hub" aria-label="Крутить колесо">КРУТИТЬ</button>
+  </section>
+
+<style>
+.side{display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+.card h2{margin:0 0 10px;font-size:17px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card h2 span{font:600 14px Rubik,sans-serif;color:var(--mute);white-space:nowrap}
+textarea{width:100%;min-height:220px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
+.btn.main-btn{background:var(--hot);border-color:var(--hot);color:#fff;flex:1 1 100%;font:800 18px Unbounded,sans-serif;min-height:56px}
+.btn:disabled{opacity:.5;cursor:default}
+.note{margin:8px 0 0;font-size:13px;color:var(--mute)}
+label.chk{display:flex;align-items:center;gap:8px;font-size:15px;min-height:44px;cursor:pointer}
+label.chk input{width:20px;height:20px;accent-color:var(--hot)}
+ol{margin:0;padding-left:1.4em}ol li{padding:3px 0;overflow-wrap:anywhere}
+.empty{color:var(--mute);margin:0}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <aside class="side">
+    <div class="card">
+      <h2>Участники <span id="count">0</span></h2>
+      <textarea id="list" spellcheck="false" aria-label="Список участников, по одному на строку"></textarea>
+      <p class="note" id="sampleNote">Пример списка — замени на свои ники из nicks.txt.</p>
+      <div class="row">
+        <button class="btn" id="dedupe">Убрать дубли</button>
+        <button class="btn" id="shuffle">Перемешать</button>
+        <button class="btn" id="clear">Очистить</button>
+        <label class="btn" style="display:inline-flex;align-items:center">Из файла…<input type="file" id="file" accept=".txt,.csv,text/plain" hidden></label>
+      </div>
+      <p class="note" id="srcNote"></p>
+      <label class="chk"><input type="checkbox" id="removeWin"> Убирать победителя из списка</label>
+      <label class="chk"><input type="checkbox" id="sound" checked> Звук щелчков</label>
+      <div class="row"><button class="btn main-btn" id="spin">Крутить</button></div>
+    </div>
+    <div class="card">
+      <h2>Победители <span><button class="btn" id="copyWins" style="min-height:36px">Копировать</button></span></h2>
+      <ol id="wins"></ol><p class="empty" id="noWins">Пока никого.</p>
+    </div>
+  </aside>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;display:none;place-items:center;background:#0009;z-index:10;padding:16px}
+.modal.on{display:grid}
+.prize{background:var(--panel);border-radius:24px;padding:clamp(24px,5vw,44px);text-align:center;max-width:560px;width:100%;box-shadow:0 20px 60px #0008;animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+.prize p{margin:0;color:var(--mute)}
+.prize .big{font-size:clamp(28px,7vw,52px);line-height:1.1;margin:12px 0 22px;color:var(--hot);overflow-wrap:anywhere;font-weight:800}
+.prize .row{justify-content:center}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:11}
+</style>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="winName">
+  <div class="prize">
+    <p>Победитель</p>
+    <div class="big" id="winName"></div>
+    <div class="row">
+      <button class="btn" id="copyWin">Скопировать ник</button>
+      <button class="btn" id="again" style="background:var(--hot);border-color:var(--hot);color:#fff">Ещё раз</button>
+      <button class="btn" id="close">Закрыть</button>
+    </div>
+  </div>
+</div>
+<canvas id="confetti"></canvas>
+
+<!-- список от tg_search/want.py; если файла нет — просто ничего не грузится -->
+<script src="../output/nicks.js"></script>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SAMPLE = ['@masha_k','@lisa.art','@nastya_v','Оля (id 51234)','@kate_moon','@dasha_b','@polina99','@yulia_s','@vika_ru','@alina_m','@sonya_d','@ira_shine'];
+const COLORS = ['#ff2e7e','#ffd23f','#3ec1d3','#8f5cff','#ff8c42','#2ecc71','#ff5d73','#4d7cff'];
+const TAU = Math.PI * 2;
+const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+const cv = $('wheel'), ctx = cv.getContext('2d');
+let names = [], rot = 0, spinning = false, wins = [];
+try { wins = JSON.parse(store.get('wheel-wins') || '[]'); } catch (e) { wins = []; }
+
+const saved = store.get('wheel-list');
+const fromTg = Array.isArray(window.NICKS) && window.NICKS.length ? window.NICKS.map(String) : null;
+$('list').value = fromTg ? fromTg.join('\n') : saved !== null ? saved : SAMPLE.join('\n');
+$('sampleNote').style.display = fromTg || (saved !== null && saved !== SAMPLE.join('\n')) ? 'none' : '';
+if (fromTg) $('srcNote').textContent = `Загружено ${fromTg.length} из output/nicks.js`;
+$('removeWin').checked = store.get('wheel-remove') === '1';
+$('sound').checked = store.get('wheel-sound') !== '0';
+
+function parse() {
+  names = $('list').value.split('\n').map(s => s.trim()).filter(Boolean);
+  $('count').textContent = names.length + ' ' + plural(names.length);
+  $('spin').disabled = $('hub').disabled = names.length < 2 || spinning;
+  draw();
+}
+function plural(n){const a=n%10,b=n%100;return a===1&&b!==11?'участник':a>=2&&a<=4&&(b<12||b>14)?'участника':'участников'}
+
+function draw() {
+  const dpr = window.devicePixelRatio || 1, S = cv.clientWidth;
+  if (!S) return;
+  if (cv.width !== Math.round(S * dpr)) { cv.width = cv.height = Math.round(S * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, S, S);
+  const c = S / 2, R = c - 10, n = names.length;
+  // обод с лампочками
+  ctx.beginPath(); ctx.arc(c, c, R, 0, TAU); ctx.fillStyle = '#3b0d2a'; ctx.fill();
+  const r = R - 14;
+  if (n === 0) {
+    ctx.beginPath(); ctx.arc(c, c, r, 0, TAU); ctx.fillStyle = '#5a1f47'; ctx.fill();
+  }
+  const seg = n ? TAU / n : TAU;
+  const fs = Math.max(9, Math.min(22, r * 0.9 / Math.max(n, 1) * 2.2, r / 9));
+  for (let i = 0; i < n; i++) {
+    const a = rot + i * seg;
+    ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, r, a, a + seg); ctx.closePath();
+    let col = COLORS[i % COLORS.length];
+    if (n % COLORS.length === 1 && i === n - 1) col = COLORS[3];
+    ctx.fillStyle = col; ctx.fill();
+    if (n <= 80) { ctx.strokeStyle = '#3b0d2a55'; ctx.lineWidth = 1; ctx.stroke(); }
+    if (n <= 120) {
+      ctx.save(); ctx.translate(c, c); ctx.rotate(a + seg / 2);
+      ctx.fillStyle = (col === '#ffd23f' || col === '#2ecc71' || col === '#3ec1d3') ? '#2b0820' : '#fff';
+      ctx.font = `600 ${fs}px Rubik, sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      let t = names[i]; const maxW = r * 0.68;
+      while (ctx.measureText(t).width > maxW && t.length > 2) t = t.slice(0, -2) + '…';
+      ctx.fillText(t, r - 14, 0); ctx.restore();
+    }
+  }
+  // блики-лампочки
+  const bulbs = 24;
+  for (let i = 0; i < bulbs; i++) {
+    const a = i / bulbs * TAU;
+    ctx.beginPath(); ctx.arc(c + (R - 7) * Math.cos(a), c + (R - 7) * Math.sin(a), 3.6, 0, TAU);
+    ctx.fillStyle = (i + Math.floor(rot * 4)) % 2 ? '#ffd23f' : '#fff7c2'; ctx.fill();
+  }
+  // мягкая тень по краю
+  const g = ctx.createRadialGradient(c, c, r * 0.6, c, c, r);
+  g.addColorStop(0, '#0000'); g.addColorStop(1, '#0003');
+  ctx.beginPath(); ctx.arc(c, c, r, 0, TAU); ctx.fillStyle = g; ctx.fill();
+}
+const ro = new ResizeObserver(draw); ro.observe(cv);
+
+function randInt(n) { // без смещения по модулю
+  const lim = Math.floor(0x100000000 / n) * n, buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf); while (buf[0] >= lim);
+  return buf[0] % n;
+}
+
+let actx = null;
+function tick() {
+  $('wheel').previousElementSibling.classList.add('tick');
+  setTimeout(() => document.querySelector('.flag').classList.remove('tick'), 60);
+  if (!$('sound').checked) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain();
+    o.frequency.value = 1400; o.type = 'square';
+    gn.gain.setValueAtTime(0.05, actx.currentTime); gn.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.03);
+    o.connect(gn).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.035);
+  } catch (e) {}
+}
+
+function spin() {
+  parse();
+  if (spinning || names.length < 2) return;
+  spinning = true; $('spin').disabled = $('hub').disabled = true; $('list').disabled = true;
+  const n = names.length, seg = TAU / n, win = randInt(n);
+  const jitter = (randInt(1000) / 1000 - 0.5) * seg * 0.7;
+  const pointer = -Math.PI / 2;
+  let target = pointer - (win + 0.5) * seg + jitter;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const turns = reduce ? 1 : 7 + randInt(3);
+  target += TAU * Math.ceil((rot + turns * TAU - target) / TAU);
+  const from = rot, dur = reduce ? 600 : 6500 + randInt(1500), t0 = performance.now();
+  let lastSeg = Math.floor((pointer - from) / seg);
+  const ease = t => 1 - Math.pow(1 - t, 4);
+  function frame(now) {
+    const t = Math.min((now - t0) / dur, 1);
+    rot = from + (target - from) * ease(t);
+    const s = Math.floor((pointer - rot) / seg);
+    if (s !== lastSeg) { lastSeg = s; tick(); }
+    draw();
+    if (t < 1) requestAnimationFrame(frame); else done(win);
+  }
+  requestAnimationFrame(frame);
+}
+
+function done(i) {
+  const name = names[i];
+  rot %= TAU; spinning = false; $('list').disabled = false;
+  wins.unshift(name); store.set('wheel-wins', JSON.stringify(wins.slice(0, 50)));
+  renderWins();
+  $('winName').textContent = name;
+  $('modal').classList.add('on'); $('again').focus();
+  confetti();
+  if ($('removeWin').checked) {
+    names.splice(i, 1); $('list').value = names.join('\n'); save();
+  }
+  parse();
+}
+
+function renderWins() {
+  $('wins').innerHTML = '';
+  wins.forEach(w => { const li = document.createElement('li'); li.textContent = w; $('wins').appendChild(li); });
+  $('noWins').style.display = wins.length ? 'none' : '';
+}
+
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = $('confetti'), x = c.getContext('2d'), W = c.width = innerWidth, H = c.height = innerHeight;
+  const ps = Array.from({length: 160}, () => ({x: W / 2, y: H / 2, vx: (Math.random() - .5) * 18, vy: -Math.random() * 16 - 4, s: 4 + Math.random() * 6, c: COLORS[Math.floor(Math.random() * COLORS.length)], r: Math.random() * TAU}));
+  let f = 0;
+  (function step() {
+    x.clearRect(0, 0, W, H);
+    ps.forEach(p => { p.vy += .45; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += .2;
+      x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); });
+    if (++f < 150) requestAnimationFrame(step); else x.clearRect(0, 0, W, H);
+  })();
+}
+
+function save() { store.set('wheel-list', $('list').value); }
+function copy(text, btn) {
+  const old = btn.textContent;
+  navigator.clipboard.writeText(text).then(() => { btn.textContent = 'Скопировано'; }, () => { btn.textContent = 'Не вышло'; })
+    .finally(() => setTimeout(() => btn.textContent = old, 1200));
+}
+
+$('list').addEventListener('input', () => { save(); $('sampleNote').style.display = 'none'; parse(); });
+$('dedupe').onclick = () => {
+  const seen = new Set();
+  const out = names.filter(s => { const k = s.toLowerCase().replace(/^@/, ''); if (seen.has(k)) return false; seen.add(k); return true; });
+  $('list').value = out.join('\n'); save(); parse();
+};
+$('shuffle').onclick = () => {
+  for (let i = names.length - 1; i > 0; i--) { const j = randInt(i + 1); [names[i], names[j]] = [names[j], names[i]]; }
+  $('list').value = names.join('\n'); save(); parse();
+};
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => { $('list').value = t.replace(/\r/g, ''); $('sampleNote').style.display = 'none'; $('srcNote').textContent = `Загружено из ${f.name}`; save(); parse(); });
+  e.target.value = '';
+};
+$('clear').onclick = () => { $('list').value = ''; save(); parse(); $('list').focus(); };
+$('removeWin').onchange = e => store.set('wheel-remove', e.target.checked ? '1' : '0');
+$('sound').onchange = e => store.set('wheel-sound', e.target.checked ? '1' : '0');
+$('spin').onclick = spin; $('hub').onclick = spin;
+const closeModal = () => $('modal').classList.remove('on');
+$('close').onclick = closeModal;
+$('again').onclick = () => { closeModal(); spin(); };
+$('copyWin').onclick = e => copy($('winName').textContent, e.target);
+$('copyWins').onclick = e => copy(wins.join('\n'), e.target);
+$('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+  if (e.key === ' ' && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); spin(); }
+});
+if (document.fonts) document.fonts.ready.then(draw);
+renderWins(); parse();
+}
+</script>
+</body>
+</html>
