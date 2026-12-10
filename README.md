@@ -44,3 +44,7 @@ python tg_search/want.py
 `.env`, `*.session` и `output/` в `.gitignore`. Сессия даёт полный доступ к аккаунту
 Telegram — не коммить и не пересылай её. Если утекла: Telegram → Настройки → Устройства →
 завершить сеанс.
+
+## Лицензия
+
+[MIT](LICENSE)
